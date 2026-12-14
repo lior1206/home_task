@@ -1,6 +1,14 @@
+x-logging: &logging
+  driver: "fluentd"
+  options:
+    fluentd-address: "localhost:24224"
+    fluentd-async: "true"
+
+
 services:
   kafka:
    image: apache/kafka:4.3.1
+   logging: *logging
    environment:
      KAFKA_NODE_ID: 1
      KAFKA_PROCESS_ROLES: broker,controller
@@ -23,18 +31,13 @@ services:
 
   kafka-init: 
     image: apache/kafka:4.3.1
-    entrypoint: ["/bin/sh","-c"]
-    command:
-      - |
-        set -e
-        for t in messages app.${DB_NAME}.messages; do
-          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create  --if-not-exists --topic $$t
-        done
+    command: ["/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "app.${DB_NAME}.messages"]
     depends_on:
       kafka:
         condition: service_healthy
 
   connect:
+    logging: *logging
     image: quay.io/debezium/connect:3.7.1
     restart: on-failure
     ports:
@@ -66,90 +69,121 @@ services:
     command: ["-fsS", "-X", "PUT", "-H", "Content-Type: application/json",
               "--data","@/connector.json",
               "http://connect:8083/connectors/mysql-connector/config"]
+    configs:
+      - source: connector
+        target: /connector.json
+        depends_on:
+          connect:
+            condition: service_healthy
 
 
-
-
-
-
-
-
-  js_app:
-    build: .
-    ports:
-      - "3000:3000"
+  db:
+    image: mysql:8.4
+    logging: *logging
     environment:
-      DB_HOST = db
-      DB_PORT = 3306
-      DB_NAME = {DB_NAME}
-      DB_USER = {DB_USER}
-      DB_PASSWORD = {DB_PASSWORD}
-    depends_on:
-      db:
-      condition: service_healthy
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    js_app:
-      build: .
-      ports:
-        - "3000:3000"
-      environment:
-        DB_HOST = db
-        DB_PORT = 3306
-        DB_NAME = {DB_NAME}
-        DB_USER = {DB_USER}
-        DB_PASSWORD = {DB_PASSWORD}
-      depends_on:
-        db:
-        condition: service_healthy
-
-    db:
-      image: mysql:8.4
-      environment:
-        MYSQL_DATABASE: {DB_NAME}
-        MYSQL_USER: {DB_USER}
-        MYSQL_PASSWORD: {DB_PASSWORD}
-        MYSQL_ROOT_PASSWORD: {DB_PASSWORD}
-      volumes:
+        MYSQL_DATABASE: ${DB_NAME}
+        MYSQL_USER: ${DB_USER}
+        MYSQL_PASSWORD: ${DB_PASSWORD}
+        MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+        DEBEZIUM_PASSWORD: ${DEBEZIUM_PASSWORD}
+    volumes:
         - db_data:/var/lib/mysql
-      ports:
+        - ./mysql-init:/docker-entrypoint-initdb.d
+    ports:
         - "3306:3306"
-      healthcheck:
+    healthcheck:
         test: ["CMD", "mysqladmin", "ping", "-h", "localhost",-uroot,-p$$MYSQL_ROOT_PASSWORD]
         interval: 10s
         timeout: 5s
         retries: 6
+
+
+
+  consumer:
+    logging: *logging
+    build: ./consumer
+    restart: on-failure
+    ports:
+      - "9100:9100"
+    environment:
+      KAFKA_BROKER: kafka:9092
+      DB_NAME: ${DB_NAME}
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy  
+      db:
+        condition: service_healthy
+
+elasticsearch:
+  image: docker.elasticsearch.co/elasticsearch/elasticsearch:6.9.0
+  environment:
+    discovery.type: single-node
+    xpack.security.enabled: "false"
+    ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+  volumes:
+     - es_data:/usr/share/elasticsearch/data
+  ports:
+    - "9200:9200"
+
+fluent-bit:
+  image: fluent/fluent-bit:5.2.1
+  command: ["/fluent-bit/bin/fluent-bit", "-c", "/fluent-bit/etc/pipeline.yaml"]
+  volumes:
+    - ./fluent-bit/pipeline.yaml:/fluent-bit/etc/pipeline.yaml
+  ports:
+    - "24224:24224"
+
+
+
+prometheuse:
+  image: prom/prometheus:v3.17.0
+  volumes:
+    - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    - prometheus_data:/prometheus
+  ports:
+    - "9090:9090"
+
+
+
+
+grafana:
+  image: grafana/grafana:13.4.0
+  environment:
+    GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_PASSWORD}"
+    GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/cdc.json
+  ports:
+    - "3000:3000"
+  volumes:
+    - ./grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+    - ./grafana/dashboards/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+    - ./grafana/dashboards/cdc.json:/etc/grafana/dashboards/cdc.json:ro
+
+
 configs:
-connector:
-  content: |
-    {
-     "connector.class": "io.debezium.connector.mysql.MySqlConnector",
-     "database.hostname": "db",
-     "database.port": "3306",
-     "database.user": "debezium",
-     "database.password": "{DEBEZIUM_PASSWORD}",
-     "database.server.id": "184054",
-     "topic.prefix": "app",
-     "database.include.list": "${DB_NAME}",
-     "schema.history.internal.kafka.bootstrap.servers": "kafka:9092",
-     "schema.history.internal.kafka.topic": "schema-history.app",
-     "key.converter": "org.apache.kafka.connect.json.JsonConverter",
-     "key.converter.schemas.enable": "false",
-     "value.converter": "org.apache.kafka.connect.json.JsonConverter",
-     "value.converter.schemas.enable": "false"
-    }
+  connector:
+    content: |
+      {
+      "connector.class": "io.debezium.connector.mysql.MySqlConnector",
+      "database.hostname": "db",
+      "database.port": "3306",
+      "database.user": "debezium",
+      "database.password": "{DEBEZIUM_PASSWORD}",
+      "database.server.id": "184054",
+      "topic.prefix": "app",
+      "database.include.list": "${DB_NAME}",
+      "schema.history.internal.kafka.bootstrap.servers": "kafka:9092",
+      "schema.history.internal.kafka.topic": "schema-history.app",
+      "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+      "key.converter.schemas.enable": "false",
+      "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+      "value.converter.schemas.enable": "false"
+      }
+
+
 volumes:
   db_data:
   kafka_data:
+  es_data:
+  prometheus_data:

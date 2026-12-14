@@ -1,0 +1,16 @@
+service:
+  flush: 1
+pipeline:
+  inputs:
+    - name: forward
+      listen: 0.0.0.0
+      port: 24224
+  outputs:
+    - name: es
+      match: "*"
+      host: elasticsearch
+      port: 9200
+      logstash_format: On
+      logstash_prefix: docker-logs
+      suppress_type_name: On
+      

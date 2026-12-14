@@ -1,0 +1,49 @@
+{
+    "uid": "cdc",
+    "title": "CDC Overview",
+    "schemaVersion": 39,
+    "refresh": "5s",
+    "time":{"from": "now-5h", "to": "now"},
+    "panels": [
+        {
+            "id": 1,
+            "title": "changes in the operations from the last hour",
+            "type": "piechart",
+            "gridPos": {"x": 0, "y": 0, "w": 24, "h": 9},
+            "datasource": {"type": "prometheus", "uid": "prometheus"},
+            "targets": [{
+                "refId": "A",
+                "expr": "round(sum by (operation) (increase(db_changes_total{operation=~\"insert|update|delete\"}[1h])))",
+                "instant": true,
+                "range": false,
+                "legendFormat": "{{operation}}"
+
+            }
+        ],
+    
+            "options":{
+                "reduceOptions": {
+                    "calcs": ["lastNotNull"]
+                },
+                "legend": {"displayMode": "table","placement":"right","values": ["value"]}
+            }
+            },
+    {
+      "id": 2,
+      "type": "logs",
+      "title": "Raw CDC events",
+      "gridPos": { "x": 0, "y": 9, "w": 24, "h": 14 },
+      "datasource": { "type": "elasticsearch", "uid": "logs" },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "container_name:*consumer* AND log:operation",
+          "timeField": "@timestamp",
+          "metrics": [{ "id": "1", "type": "logs", "settings": { "limit": "500" } }]
+        }
+      ],
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" }
+    }
+  ]
+
+}

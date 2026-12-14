@@ -1,0 +1,17 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheuse:9090
+    isDefault: true
+  - name: logs
+    uid: logs
+    type: elasticsearch
+    access: proxy
+    url: http://elasticsearch:9200
+    jsondata:
+      index: docker-logs-*
+      timeField: "@timestamp"
+      logMessageField: log
