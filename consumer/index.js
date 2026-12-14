@@ -9,7 +9,9 @@ const changes_count = new client.Counter({
     name: 'total_db_changes',
     labelNames: ['table', 'operation'],
 });
-
+for (const operation of ['insert', 'update', 'delete']) {
+    changes_count.inc({table: 'messages', operation},0);
+}
 
 
 
