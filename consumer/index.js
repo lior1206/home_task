@@ -1,12 +1,11 @@
-const {kafka} = require("@confluentinc/kafka-javascript").KafkaJS;
+const {Kafka} = require("@confluentinc/kafka-javascript").KafkaJS;
 const client = require("prom-client");
 const http = require("http");
 
 
-
-
 const changes_count = new client.Counter({
-    name: 'total_db_changes',
+    name: 'db_changes_total',
+    help: 'Total number of database changes',
     labelNames: ['table', 'operation'],
 });
 for (const operation of ['insert', 'update', 'delete']) {
@@ -16,17 +15,17 @@ for (const operation of ['insert', 'update', 'delete']) {
 
 
 
-const kafka = new kafka({
-  KafkaJS: { brokers: [process.env.KAFKA_BROKER] }
+const kafka = new Kafka({
+  kafkaJS: { brokers: [process.env.KAFKA_BROKER] }
 });
 
 const consumer = kafka.consumer({
     
     
-   KafkaJS:{groupId: 'consumer-group', fromBeginning: true}
+   kafkaJS:{groupId: 'consumer-group', fromBeginning: true}
  });
 
-
+const operations = { c: 'insert', u: 'update', d: 'delete', r: 'snapshot' };
 
 async function handleMessage({ message }) {
     if (!message.value) return;
@@ -47,7 +46,7 @@ async function handleMessage({ message }) {
 
 }
 http.createServer(async (req, res) => {
-    if (req.url === '/metrics') {
+    if (req.url !== '/metrics') {
         res.writeHead(404);
         return res.end();
 }
@@ -57,7 +56,7 @@ res.end(await client.register.metrics());
 
  async function main() {
     await consumer.connect();
-    await consumer.subscribe({ topic: 'app.${DB_NAME}.messages'});
+    await consumer.subscribe({ topic: `app.${process.env.DB_NAME}.messages`});
     await consumer.run({eachMessage: handleMessage});  
  }
  main ().catch(console.error);

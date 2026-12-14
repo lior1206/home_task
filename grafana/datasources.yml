@@ -4,14 +4,14 @@ datasources:
     uid: prometheus
     type: prometheus
     access: proxy
-    url: http://prometheuse:9090
+    url: http://prometheus:9090
     isDefault: true
   - name: logs
     uid: logs
     type: elasticsearch
     access: proxy
     url: http://elasticsearch:9200
-    jsondata:
+    jsonData:
       index: docker-logs-*
       timeField: "@timestamp"
       logMessageField: log
