@@ -1,0 +1,16 @@
+{
+  "name": "consumer",
+  "version": "1.0.0",
+  "description": "thes package will consume topics from kafka and will covert them ",
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "@confluentinc/kafka-javascript": "^1.11.1",
+    "prom-client": "^15.1.3"
+  }
+}

@@ -36,6 +36,7 @@ services:
 
   connect:
     image: quay.io/debezium/connect:3.7.1
+    restart: on-failure
     ports:
       - "127.0.0.1:8083:8083"
     environment:
@@ -54,8 +55,14 @@ services:
         condition: service_healthy
       db:
         condition: service_healthy
+
+
+
+
+
   connector-init:
     image: curlimages/curl
+    restart: on-failure
     command: ["-fsS", "-X", "PUT", "-H", "Content-Type: application/json",
               "--data","@/connector.json",
               "http://connect:8083/connectors/mysql-connector/config"]
@@ -136,7 +143,6 @@ connector:
      "database.server.id": "184054",
      "topic.prefix": "app",
      "database.include.list": "${DB_NAME}",
-     "table.include.list": "${DB_NAME}.messages",
      "schema.history.internal.kafka.bootstrap.servers": "kafka:9092",
      "schema.history.internal.kafka.topic": "schema-history.app",
      "key.converter": "org.apache.kafka.connect.json.JsonConverter",
