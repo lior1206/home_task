@@ -21,7 +21,7 @@ const kafka = new Kafka({
 
 const consumer = kafka.consumer({
     
-    
+   'topic.metadata.refresh.interval.ms': 5000, 
    kafkaJS:{groupId: 'consumer-group', fromBeginning: true}
  });
 
@@ -56,7 +56,7 @@ res.end(await client.register.metrics());
 
  async function main() {
     await consumer.connect();
-    await consumer.subscribe({ topic: `app.${process.env.DB_NAME}.messages`});
+    await consumer.subscribe({ topics: [new RegExp(`^app\\.${process.env.DB_NAME}\\.[^.]+$`)] });
     await consumer.run({eachMessage: handleMessage});  
  }
  main ().catch(console.error);
